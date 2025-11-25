@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nurse Portal - Twilio Voice Integration</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Twilio Voice SDK -->
+    <script src="https://sdk.twilio.com/js/client/releases/1.14.0/twilio.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .patient-card {
+            transition: all 0.2s ease;
+        }
+        .patient-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-left: 8px;
+        }
+        .status-disconnected { background-color: #ef4444; }
+        .status-connecting { background-color: #f59e0b; animation: pulse 2s infinite; }
+        .status-connected { background-color: #10b981; }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .volume-meter {
+            width: 100%;
+            height: 4px;
+            background-color: #e5e7eb;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        .volume-meter-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #10b981, #3b82f6, #8b5cf6);
+            transition: width 0.1s ease;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <!-- Navigation -->
+    <nav class="bg-purple-800 text-white shadow-lg z-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center">
+                    <i class="fa-solid fa-heart-pulse text-2xl mr-3"></i>
+                    <span class="font-bold text-xl tracking-tight">MediConnect Nurse Portal - Twilio</span>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="flex items-center">
+                        <span class="text-sm bg-purple-700 px-3 py-1.5 rounded-full">
+                            <i class="fa-solid fa-user-nurse mr-2"></i>Nurse Sarah
+                        </span>
+                        <span id="status-indicator" class="status-indicator status-disconnected" title="Disconnected"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="flex-1 flex overflow-hidden">
+
+        <!-- Left: Patient List -->
+        <main class="flex-1 overflow-y-auto p-6">
+            <div class="max-w-4xl mx-auto">
+                <div class="mb-6">
+                    <h2 class="text-2xl font-bold text-gray-800">Today's Patient Rounds</h2>
+                    <p class="text-sm text-gray-600 mt-1">Click "Call Patient" to initiate outbound call via Twilio</p>
+                </div>
+
+                <!-- Patient Card 1: John Doe -->
+                <div class="patient-card bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-4">
+                    <div class="flex justify-between items-start">
+                        <div class="flex items-start space-x-4">
+                            <div class="h-14 w-14 rounded-full bg-red-100 flex items-center justify-center text-red-600 text-xl font-bold">JD</div>
+                            <div>
+                                <h3 class="text-lg font-bold text-gray-900">John Doe</h3>
+                                <p class="text-sm text-gray-500">ID: #88329 • Post-Op Recovery</p>
+                                <p class="text-sm text-gray-600 mt-1">
+                                    <i class="fa-solid fa-phone text-gray-400 mr-1"></i>
+                                    <span class="font-medium">+1 (847) 220-8866</span>
+                                </p>
+                                <div class="mt-2 flex flex-wrap gap-2">
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">High Priority</span>
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">Cardiology</span>
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800 border border-yellow-200">Diabetic</span>
+                                </div>
+                            </div>
+                        </div>
+                        <button
+                            onclick="callPatient('+18472208866', 'John Doe')"
+                            class="call-btn group bg-purple-600 hover:bg-purple-700 text-white px-5 py-2.5 rounded-lg text-sm font-semibold transition flex items-center shadow-sm hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed">
+                            <i class="fa-solid fa-phone mr-2"></i> Call Patient
+                        </button>
+                    </div>
+                    <div class="mt-4 bg-gray-50 p-4 rounded-md text-sm text-gray-700">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div><strong>BP:</strong> 140/90 (Elevated)</div>
+                            <div><strong>HR:</strong> 88 bpm</div>
+                            <div><strong>Temp:</strong> 99.1°F</div>
+                            <div><strong>Last Check:</strong> 08:00 AM</div>
+                        </div>
+                        <div class="mt-3 pt-3 border-t border-gray-200">
+                            <strong class="text-red-700">Alert:</strong> Patient reported mild chest discomfort. Needs immediate check-in.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Patient Card 2: Alice Smith -->
+                <div class="patient-card bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-4">
+                    <div class="flex justify-between items-start">
+                        <div class="flex items-start space-x-4">
+                            <div class="h-14 w-14 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 text-xl font-bold">AS</div>
+                            <div>
+                                <h3 class="text-lg font-bold text-gray-900">Alice Smith</h3>
+                                <p class="text-sm text-gray-500">ID: #99210 • Routine Checkup</p>
+                                <p class="text-sm text-gray-600 mt-1">
+                                    <i class="fa-solid fa-phone text-gray-400 mr-1"></i>
+                                    <span class="font-medium">+1 (331) 219-1491</span>
+                                </p>
+                                <div class="mt-2 flex flex-wrap gap-2">
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">Stable</span>
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">General</span>
+                                </div>
+                            </div>
+                        </div>
+                        <button
+                            onclick="callPatient('+13312191491', 'Alice Smith')"
+                            class="call-btn group bg-purple-600 hover:bg-purple-700 text-white px-5 py-2.5 rounded-lg text-sm font-semibold transition flex items-center shadow-sm hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed">
+                            <i class="fa-solid fa-phone mr-2"></i> Call Patient
+                        </button>
+                    </div>
+                    <div class="mt-4 bg-gray-50 p-4 rounded-md text-sm text-gray-700">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div><strong>BP:</strong> 120/80</div>
+                            <div><strong>HR:</strong> 72 bpm</div>
+                            <div><strong>Temp:</strong> 98.6°F</div>
+                            <div><strong>Last Check:</strong> 10:30 AM</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Patient Card 3: Robert Johnson -->
+                <div class="patient-card bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-4">
+                    <div class="flex justify-between items-start">
+                        <div class="flex items-start space-x-4">
+                            <div class="h-14 w-14 rounded-full bg-purple-100 flex items-center justify-center text-purple-600 text-xl font-bold">RJ</div>
+                            <div>
+                                <h3 class="text-lg font-bold text-gray-900">Robert Johnson</h3>
+                                <p class="text-sm text-gray-500">ID: #77456 • Physical Therapy</p>
+                                <p class="text-sm text-gray-600 mt-1">
+                                    <i class="fa-solid fa-phone text-gray-400 mr-1"></i>
+                                    <span class="font-medium">+1 (555) 123-4567</span>
+                                </p>
+                                <div class="mt-2 flex flex-wrap gap-2">
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">Moderate</span>
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-800">Orthopedics</span>
+                                </div>
+                            </div>
+                        </div>
+                        <button
+                            onclick="callPatient('+15551234567', 'Robert Johnson')"
+                            class="call-btn group bg-purple-600 hover:bg-purple-700 text-white px-5 py-2.5 rounded-lg text-sm font-semibold transition flex items-center shadow-sm hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed">
+                            <i class="fa-solid fa-phone mr-2"></i> Call Patient
+                        </button>
+                    </div>
+                    <div class="mt-4 bg-gray-50 p-4 rounded-md text-sm text-gray-700">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div><strong>BP:</strong> 118/78</div>
+                            <div><strong>HR:</strong> 68 bpm</div>
+                            <div><strong>Temp:</strong> 98.4°F</div>
+                            <div><strong>Last Check:</strong> 11:15 AM</div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+
+        <!-- Right: Softphone Panel -->
+        <aside class="w-96 bg-white shadow-xl border-l border-gray-200 flex flex-col">
+            <div class="p-4 border-b border-gray-200 bg-gradient-to-r from-purple-50 to-purple-100">
+                <h3 class="font-semibold text-gray-800 flex items-center">
+                    <i class="fa-solid fa-phone-volume mr-2 text-purple-600"></i>
+                    Twilio Softphone
+                </h3>
+                <p id="agent-status" class="text-xs text-gray-600 mt-1">Not initialized</p>
+            </div>
+
+            <!-- Twilio Configuration Panel -->
+            <div class="p-4 bg-yellow-50 border-b border-yellow-200">
+                <p class="text-xs font-semibold text-yellow-900 mb-2">Configuration Required:</p>
+                <input
+                    type="text"
+                    id="token-input"
+                    placeholder="Paste Twilio Access Token here"
+                    class="w-full px-3 py-2 text-xs border border-yellow-300 rounded focus:ring-2 focus:ring-purple-500 focus:border-purple-500 mb-2"
+                />
+                <button
+                    onclick="initializeTwilio()"
+                    class="w-full bg-purple-600 text-white px-4 py-2 rounded text-sm font-medium hover:bg-purple-700 transition">
+                    <i class="fa-solid fa-power-off mr-2"></i>Initialize Twilio
+                </button>
+                <p class="text-xs text-yellow-700 mt-2">
+                    Need a token? <a href="#" onclick="showSetupInstructions(); return false;" class="underline font-semibold">View setup instructions</a>
+                </p>
+            </div>
+
+            <!-- Call Controls -->
+            <div id="call-controls" class="p-4 bg-gray-50 border-b border-gray-200 hidden">
+                <div class="space-y-3">
+                    <!-- Active Call Info -->
+                    <div id="call-info" class="bg-purple-100 border border-purple-200 rounded-lg p-3">
+                        <p class="text-xs font-semibold text-purple-900 mb-1">Active Call</p>
+                        <p id="call-status" class="text-sm text-purple-800">Not connected</p>
+                        <p id="call-duration" class="text-xs text-purple-600 mt-1">00:00</p>
+
+                        <!-- Volume Meter -->
+                        <div class="mt-2">
+                            <p class="text-xs text-purple-700 mb-1">Audio Level</p>
+                            <div class="volume-meter">
+                                <div id="volume-meter-fill" class="volume-meter-fill" style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Call Action Buttons -->
+                    <div class="grid grid-cols-2 gap-2">
+                        <button
+                            id="mute-btn"
+                            onclick="toggleMute()"
+                            class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded text-sm font-medium transition flex items-center justify-center">
+                            <i id="mute-icon" class="fa-solid fa-microphone mr-2"></i>
+                            <span id="mute-text">Mute</span>
+                        </button>
+                        <button
+                            id="hangup-btn"
+                            onclick="hangupCall()"
+                            class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded text-sm font-medium transition flex items-center justify-center">
+                            <i class="fa-solid fa-phone-slash mr-2"></i>Hang Up
+                        </button>
+                    </div>
+
+                    <!-- Dialpad Toggle -->
+                    <button
+                        onclick="toggleDialpad()"
+                        class="w-full bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded text-sm font-medium transition">
+                        <i class="fa-solid fa-th mr-2"></i>Show Dialpad
+                    </button>
+
+                    <!-- Dialpad -->
+                    <div id="dialpad" class="hidden grid grid-cols-3 gap-2">
+                        <button onclick="sendDigit('1')" class="bg-white border border-gray-300 hover:bg-gray-100 py-3 rounded font-semibold">1</button>
+                        <button onclick="sendDigit('2')" class="bg-white border border-gray-300 hover:bg-gray-100 py-3 rounded font-semibold">2</button>
+                        <button onclick="sendDigit('3')" class="bg-white border border-gray-300 hover:bg-gray-100 py-3 rounded font-semibold">3</button>
+                        <button onclick="sendDigit('4')" class="bg-white border border-gray-300 hover:bg-gray-100 py-3 rounded font-semibold">4</button>
+                        <button onclick="sendDigit('5')" class="bg-white border border-gray-300 hover:bg-gray-100 py-3 rounded font-semibold">5</button>
+                        <button onclick="sendDigit('6')" class="bg-white border border-gray-300 hover:bg-gray-100 py-3 rounded font-semibold">6</button>
+                        <button onclick="sendDigit('7')" class="bg-white border border-gray-300 hover:bg-gray-100 py-3 rounded font-semibold">7</button>
+                        <button onclick="sendDigit('8')" class="bg-white border border-gray-300 hover:bg-gray-100 py-3 rounded font-semibold">8</button>
+                        <button onclick="sendDigit('9')" class="bg-white border border-gray-300 hover:bg-gray-100 py-3 rounded font-semibold">9</button>
+                        <button onclick="sendDigit('*')" class="bg-white border border-gray-300 hover:bg-gray-100 py-3 rounded font-semibold">*</button>
+                        <button onclick="sendDigit('0')" class="bg-white border border-gray-300 hover:bg-gray-100 py-3 rounded font-semibold">0</button>
+                        <button onclick="sendDigit('#')" class="bg-white border border-gray-300 hover:bg-gray-100 py-3 rounded font-semibold">#</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- System Logs -->
+            <div class="flex-1 bg-gray-900 text-green-400 p-3 text-xs font-mono overflow-y-auto border-t border-gray-700">
+                <div class="font-bold text-gray-400 mb-2 flex items-center">
+                    <i class="fa-solid fa-terminal mr-2"></i>SYSTEM LOGS
+                </div>
+                <div id="logs"></div>
+            </div>
+        </aside>
+    </div>
+
+    <script>
+        // Twilio Device instance
+        let twilioDevice = null;
+        let currentConnection = null;
+        let isMuted = false;
+        let callStartTime = null;
+        let callDurationInterval = null;
+
+        // Logger utility
+        function log(message, type = 'info') {
+            const logs = document.getElementById('logs');
+            const entry = document.createElement('div');
+            const timestamp = new Date().toLocaleTimeString();
+            entry.innerHTML = `<span class="text-gray-500">[${timestamp}]</span> ${message}`;
+            entry.className = `mb-1 ${type === 'error' ? 'text-red-400' : type === 'success' ? 'text-green-400' : 'text-gray-300'}`;
+            logs.appendChild(entry);
+            logs.scrollTop = logs.scrollHeight;
+            console.log(`[NursePortal] ${message}`);
+        }
+
+        // Update status indicator
+        function updateStatus(status, message) {
+            const indicator = document.getElementById('status-indicator');
+            const agentStatus = document.getElementById('agent-status');
+
+            indicator.className = 'status-indicator';
+
+            switch(status) {
+                case 'connecting':
+                    indicator.classList.add('status-connecting');
+                    agentStatus.textContent = message || 'Connecting...';
+                    break;
+                case 'connected':
+                    indicator.classList.add('status-connected');
+                    agentStatus.textContent = message || 'Ready for calls';
+                    break;
+                case 'disconnected':
+                    indicator.classList.add('status-disconnected');
+                    agentStatus.textContent = message || 'Disconnected';
+                    break;
+            }
+        }
+
+        // Initialize Twilio Device
+        function initializeTwilio() {
+            const token = document.getElementById('token-input').value.trim();
+
+            if (!token) {
+                alert('❌ Please enter a Twilio Access Token');
+                log('Token required for initialization', 'error');
+                return;
+            }
+
+            log('Initializing Twilio Device...', 'info');
+            updateStatus('connecting', 'Initializing Twilio...');
+
+            try {
+                // Create Twilio Device
+                twilioDevice = new Twilio.Device(token, {
+                    codecPreferences: ['opus', 'pcmu'],
+                    fakeLocalDTMF: true,
+                    enableRingingState: true
+                });
+
+                // Device ready event
+                twilioDevice.on('ready', function(device) {
+                    log('✅ Twilio Device ready', 'success');
+                    updateStatus('connected', 'Ready - Click to call patients');
+                    enableCallButtons(true);
+                });
+
+                // Device error event
+                twilioDevice.on('error', function(error) {
+                    log(`❌ Twilio error: ${error.message}`, 'error');
+                    console.error('Twilio Error:', error);
+                    updateStatus('disconnected', 'Error - Check token');
+                });
+
+                // Incoming connection event (for inbound calls)
+                twilioDevice.on('incoming', function(conn) {
+                    log('📞 Incoming call...', 'info');
+                    currentConnection = conn;
+                    setupConnectionHandlers(conn);
+                });
+
+                // Device offline
+                twilioDevice.on('offline', function(device) {
+                    log('Device went offline', 'info');
+                    updateStatus('disconnected', 'Offline');
+                    enableCallButtons(false);
+                });
+
+                log('Twilio Device initialized successfully', 'success');
+
+            } catch (error) {
+                log(`Error initializing Twilio: ${error.message}`, 'error');
+                console.error('Init Error:', error);
+                updateStatus('disconnected', 'Initialization failed');
+                alert(`❌ Failed to initialize Twilio\n\n${error.message}\n\nPlease check your token and try again.`);
+            }
+        }
+
+        // Setup connection event handlers
+        function setupConnectionHandlers(connection) {
+            connection.on('accept', function(conn) {
+                log('Call accepted', 'success');
+                document.getElementById('call-status').textContent = 'Connected';
+                document.getElementById('call-controls').classList.remove('hidden');
+                startCallTimer();
+            });
+
+            connection.on('disconnect', function(conn) {
+                log('Call disconnected', 'info');
+                document.getElementById('call-status').textContent = 'Disconnected';
+                document.getElementById('call-controls').classList.add('hidden');
+                currentConnection = null;
+                stopCallTimer();
+                enableCallButtons(true);
+            });
+
+            connection.on('cancel', function(conn) {
+                log('Call cancelled', 'info');
+                currentConnection = null;
+                stopCallTimer();
+            });
+
+            connection.on('reject', function(conn) {
+                log('Call rejected', 'info');
+                currentConnection = null;
+                stopCallTimer();
+            });
+
+            connection.on('error', function(error) {
+                log(`Call error: ${error.message}`, 'error');
+                console.error('Connection Error:', error);
+            });
+
+            // Volume monitoring
+            connection.on('volume', function(inputVolume, outputVolume) {
+                const avgVolume = (inputVolume + outputVolume) / 2;
+                const volumePercent = Math.min(100, avgVolume * 300);
+                document.getElementById('volume-meter-fill').style.width = volumePercent + '%';
+            });
+        }
+
+        // Call patient function
+        function callPatient(phoneNumber, patientName) {
+            if (!twilioDevice || !twilioDevice.status() === 'ready') {
+                alert('❌ Twilio not initialized\n\nPlease enter your access token and click "Initialize Twilio"');
+                log('Cannot call: Twilio not ready', 'error');
+                return;
+            }
+
+            if (currentConnection) {
+                alert('⚠️ Call already in progress\n\nPlease end the current call first.');
+                log('Cannot call: Another call in progress', 'error');
+                return;
+            }
+
+            // Clean phone number
+            const cleanNumber = phoneNumber.replace(/[\s\-\(\)]/g, '');
+
+            log(`📞 Original number: ${phoneNumber}`, 'info');
+            log(`📞 Cleaned number: ${cleanNumber}`, 'info');
+
+            // Confirm call
+            const confirmed = confirm(`📞 Confirm Outbound Call\n\nPatient: ${patientName}\nNumber: ${cleanNumber}\n\nInitiate call via Twilio?`);
+
+            if (!confirmed) {
+                log('Call cancelled by user', 'info');
+                return;
+            }
+
+            log(`🔵 Initiating call to ${patientName} at ${cleanNumber}...`, 'info');
+
+            try {
+                // Make outbound call
+                const params = {
+                    To: cleanNumber,
+                    PatientName: patientName
+                };
+
+                currentConnection = twilioDevice.connect(params);
+                setupConnectionHandlers(currentConnection);
+
+                document.getElementById('call-status').textContent = `Calling ${patientName}...`;
+                document.getElementById('call-controls').classList.remove('hidden');
+                enableCallButtons(false);
+
+                log(`✅ Call initiated to ${patientName}`, 'success');
+
+            } catch (error) {
+                log(`❌ Error initiating call: ${error.message}`, 'error');
+                console.error('Call Error:', error);
+                alert(`❌ Failed to initiate call\n\n${error.message}`);
+            }
+        }
+
+        // Hang up call
+        function hangupCall() {
+            if (currentConnection) {
+                log('Hanging up call...', 'info');
+                currentConnection.disconnect();
+            }
+        }
+
+        // Toggle mute
+        function toggleMute() {
+            if (!currentConnection) return;
+
+            isMuted = !isMuted;
+            currentConnection.mute(isMuted);
+
+            const muteIcon = document.getElementById('mute-icon');
+            const muteText = document.getElementById('mute-text');
+            const muteBtn = document.getElementById('mute-btn');
+
+            if (isMuted) {
+                muteIcon.className = 'fa-solid fa-microphone-slash mr-2';
+                muteText.textContent = 'Unmute';
+                muteBtn.classList.remove('bg-gray-200', 'hover:bg-gray-300');
+                muteBtn.classList.add('bg-red-500', 'text-white', 'hover:bg-red-600');
+                log('🔇 Microphone muted', 'info');
+            } else {
+                muteIcon.className = 'fa-solid fa-microphone mr-2';
+                muteText.textContent = 'Mute';
+                muteBtn.classList.remove('bg-red-500', 'text-white', 'hover:bg-red-600');
+                muteBtn.classList.add('bg-gray-200', 'hover:bg-gray-300');
+                log('🔊 Microphone unmuted', 'info');
+            }
+        }
+
+        // Send DTMF digit
+        function sendDigit(digit) {
+            if (currentConnection) {
+                currentConnection.sendDigits(digit);
+                log(`Sent DTMF: ${digit}`, 'info');
+            }
+        }
+
+        // Toggle dialpad
+        function toggleDialpad() {
+            const dialpad = document.getElementById('dialpad');
+            dialpad.classList.toggle('hidden');
+        }
+
+        // Call timer functions
+        function startCallTimer() {
+            callStartTime = new Date();
+            callDurationInterval = setInterval(updateCallDuration, 1000);
+        }
+
+        function stopCallTimer() {
+            if (callDurationInterval) {
+                clearInterval(callDurationInterval);
+                callDurationInterval = null;
+            }
+            document.getElementById('call-duration').textContent = '00:00';
+        }
+
+        function updateCallDuration() {
+            if (!callStartTime) return;
+
+            const now = new Date();
+            const diff = Math.floor((now - callStartTime) / 1000);
+            const minutes = Math.floor(diff / 60);
+            const seconds = diff % 60;
+
+            document.getElementById('call-duration').textContent =
+                `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+        }
+
+        // Enable/disable call buttons
+        function enableCallButtons(enabled) {
+            const buttons = document.querySelectorAll('.call-btn');
+            buttons.forEach(btn => {
+                btn.disabled = !enabled;
+            });
+        }
+
+        // Show setup instructions
+        function showSetupInstructions() {
+            window.open('twilio-setup.html', '_blank');
+        }
+
+        // Initialize on page load
+        window.addEventListener('DOMContentLoaded', function() {
+            log('Nurse Portal (Twilio) loaded', 'success');
+            log('Enter your Twilio Access Token to begin', 'info');
+            updateStatus('disconnected', 'Awaiting configuration');
+        });
+
+    </script>
+</body>
+</html>
